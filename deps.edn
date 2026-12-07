@@ -17,25 +17,28 @@
   {:extra-paths ["test"]
    :extra-deps
    {io.github.hive-agi/hive-dsl {:mvn/version "0.7.2"}
-    io.github.hive-agi/hive-test {:mvn/version "0.5.5"}
+    io.github.hive-agi/hive-test {:mvn/version "0.6.2"}
     lambdaisland/kaocha {:mvn/version "1.91.1392"}}}
 
   :test
   {:extra-paths ["test"]
    :extra-deps
-   {io.github.hive-agi/hive-test {:mvn/version "0.5.5"}
+   {io.github.hive-agi/hive-test {:mvn/version "0.6.2"}
     lambdaisland/kaocha {:mvn/version "1.91.1392"}
     io.github.hive-agi/hive-schemas {:mvn/version "0.2.5"}
     ;; the complexity ratchet reads src/ with rewrite-clj
     rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
    :main-opts ["-m" "kaocha.runner"]}
 
-  ;; complexity ratchet: `clojure -M:ratchet` lowers the baseline rows,
-  ;; `clojure -M:ratchet --init` writes every live row (first run only)
+  ;; complexity ratchet (hive-test.ratchet.complexity): `clojure -M:ratchet`
+  ;; lowers the baseline rows, `clojure -M:ratchet --init` writes every live
+  ;; row (first run only)
   :ratchet
-  {:extra-paths ["test"]
-   :extra-deps {rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
-   :main-opts ["-m" "hive-ratchet.complexity"]}
+  {:extra-deps {io.github.hive-agi/hive-test {:mvn/version "0.6.2"}
+                rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
+   :main-opts ["-m" "hive-test.ratchet.complexity"
+               "--baseline" "test/resources/hive_ratchet/complexity_baseline.edn"
+               "--roots" "src"]}
 
   ;; Clojars publishing (see ../hive-build). version = the repo's VERSION file.
   :build
