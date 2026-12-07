@@ -8,4 +8,6 @@
   "src/hive_weave/parallel.clj::map-within" {:body-loc 73, :cyclomatic 11, :nesting-depth 8}
   "src/hive_weave/retry.cljc::with-recovery" {:body-loc 83}
   "src/hive_weave/safe.cljc::safe-future-call" {:body-loc 50}
-  "src/hive_weave/serializer.clj::submit!" {:body-loc 51}}}
+  "src/hive_weave/serializer.clj::submit!" {:body-loc 51}}
+ :namespaces {:max-lines 400, :over {"src/hive_weave/pool.clj" 404}}
+ :with-redefs {:count 0, :roots ["src" "test"], :where {}}}
