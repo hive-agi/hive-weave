@@ -1,0 +1,13 @@
+{:tasks
+ {:requires ([clojure.string :as str])
+
+  ;; bb-depsolve and other bb tools load hive-weave.parallel. A JVM-only class
+  ;; in an :import or catch clause (RejectedExecutionException,
+  ;; clojure.lang.Reflector) makes the namespace unloadable under babashka, and
+  ;; the JVM suite cannot see it: 0.3.20 through 0.4.1 shipped that way.
+  ;; staging-gate runs this task.
+  test:bb
+  {:doc  "Load the namespaces that babashka tools use, under babashka"
+   :task (shell "bb"
+                "-cp" (str/trim (:out (shell {:out :string} "clojure" "-Spath")))
+                "-e" "(require 'hive-weave.pool 'hive-weave.parallel 'hive-weave.safe 'hive-weave.guarded) (println :bb-load-ok)")}}}
