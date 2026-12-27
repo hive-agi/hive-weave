@@ -5,7 +5,7 @@
 [![Clojars Project](https://img.shields.io/clojars/v/io.github.hive-agi/hive-weave.svg)](https://clojars.org/io.github.hive-agi/hive-weave)
 [![cljdoc](https://cljdoc.org/badge/io.github.hive-agi/hive-weave)](https://cljdoc.org/d/io.github.hive-agi/hive-weave/CURRENT)
 [![release](https://github.com/hive-agi/hive-weave/actions/workflows/release.yml/badge.svg)](https://github.com/hive-agi/hive-weave/actions/workflows/release.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT + No Capture License 1.1](https://img.shields.io/badge/License-MITNC--1.1-blue.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
 
 <!-- /hive-badges -->
 
@@ -72,4 +72,4 @@ that restores liveness, not another attempt at the same call.
 
 ## License
 
-MIT.
+MIT + No Capture License 1.1 (source-available, not OSI open source); see [LICENSE](LICENSE).
