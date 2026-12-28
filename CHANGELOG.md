@@ -31,3 +31,6 @@ Releases are tagged `v<version>`; this file starts after 0.4.12.
 ### Changed
 
 - `hive-weave.retry/with-recovery` logs its retry on ClojureScript too.
+- `wrap-timed`, `timed-handler`, `guarded-await!` and the `:on-cancel` hook of
+  the guarded calls cancel the abandoned work before they log it, so a slow log
+  destination no longer keeps that work running.

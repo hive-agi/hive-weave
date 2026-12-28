@@ -173,6 +173,49 @@
          (finally (serializer/close! s))))))
 
 #?(:clj
+   (defn- stopped-when-logged?
+     "Run `(run task)`, where `task` sleeps until it is interrupted. Answers
+      whether that interrupt came while the first line was still being written:
+      a slow sink must not keep abandoned work running."
+     [run]
+     (let [stopped (CountDownLatch. 1)
+           seen    (promise)
+           ;; no blocking wait: the thread that logs may be interrupted itself
+           wait    #(let [deadline (+ (System/nanoTime) 1000000000)]
+                      (while (and (pos? (.getCount stopped)) (< (System/nanoTime) deadline))
+                        (Thread/yield))
+                      (zero? (.getCount stopped)))]
+       (log/set-sink! {:write! (fn [_] (deliver seen (wait)))})
+       (run (fn [& _]
+              (try (Thread/sleep 10000)
+                   (catch InterruptedException _ (.countDown stopped)))))
+       (deref seen 5000 :nothing-logged))))
+
+#?(:clj
+   (deftest a-slow-sink-does-not-keep-abandoned-work-running
+     (testing "timed wrappers"
+       (is (true? (stopped-when-logged? #((timed/wrap-timed % {:timeout-ms 500}) 1))))
+       (is (true? (stopped-when-logged? #((timed/timed-handler % {:timeout-ms 500}))))))
+     (testing "a cleanup hook that hangs"
+       (is (true? (stopped-when-logged?
+                   #(guarded/guarded-future-call
+                     {:timeout-ms 20 :on-cancel % :cleanup-timeout-ms 500}
+                     (fn [] (Thread/sleep 5000)))))))
+     (testing "a pooled task whose caller is interrupted"
+       (let [p (pool/make-pool {:name "log-test" :size 1})]
+         (try
+           (is (true? (stopped-when-logged?
+                       (fn [task]
+                         (let [started (CountDownLatch. 1)
+                               caller  (future (guarded/guarded-await!
+                                                p
+                                                #(do (.countDown started) (task))
+                                                {:timeout-ms 60000}))]
+                           (.await started)
+                           (future-cancel caller))))))
+           (finally (pool/shutdown! p)))))))
+
+#?(:clj
    (deftest an-interrupt-inside-a-sink-stays-with-the-thread
      (log/set-sink! {:write! (fn [_] (throw (InterruptedException.)))})
      (log/warn "x")
