@@ -68,7 +68,7 @@
    `submit!` returns `(submit-outcome :submit/closed)`."
   (:require [hive-dsl.adt :as adt :refer [defadt adt-case]]
             [hive-dsl.result :as r]
-            [taoensso.timbre :as log])
+            [hive-weave.log :as log])
   (:import [java.util.concurrent
             LinkedBlockingQueue
             TimeUnit]

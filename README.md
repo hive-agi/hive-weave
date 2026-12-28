@@ -62,6 +62,40 @@ Results are [hive-dsl](https://github.com/hive-agi/hive-dsl) `Result` values —
 | `hive-weave.timed` | Timeout wrappers for interceptors and handlers |
 | `hive-weave.guarded` | Bounded futures/pool tasks with cleanup hooks |
 | `hive-weave.gpu` | VRAM budget gate — `budget` with `:unit :mib` and the legacy `:gpu/*` error keys |
+| `hive-weave.log`, `hive-weave.log.timbre` | Where the library's own log lines go: `set-sink!` |
+
+## Logging
+
+`hive-weave` logs timeouts, rejections, failed tasks and retries, and needs no
+logging library for it. By default the lines go to `System.Logger` on the JVM
+(each logger is named after the namespace that logs), to the console on
+ClojureScript and to stderr under babashka.
+
+To send them to [timbre](https://github.com/taoensso/timbre), add
+`com.taoensso/timbre` to your own dependencies and call once at startup:
+
+```clojure
+(require '[hive-weave.log.timbre :as weave-timbre])
+(weave-timbre/install!)
+```
+
+Up to 0.4.12 hive-weave depended on timbre and always logged there; this call
+gives that output back.
+
+Any other destination is a sink, a map of functions:
+
+```clojure
+(require '[hive-weave.log :as weave-log])
+(weave-log/set-sink!
+  {:enabled? (fn [level ns-str] (not= :debug level))   ; optional
+   :write!   (fn [{:keys [level ns line args throwable] :as entry}]
+               (my-logger level ns (weave-log/message entry) throwable))})
+```
+
+The arguments of a line are evaluated only when `:enabled?` says yes. The sink
+runs on the thread that logs, so hand slow work to a thread of your own. If a
+sink throws, the work that logged goes on and the line goes to the default
+destination.
 
 ## Why retry does not retry a timeout
 

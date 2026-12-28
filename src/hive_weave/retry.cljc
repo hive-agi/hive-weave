@@ -31,11 +31,10 @@
    `:weave/exception`, which the default `:retry-on` accepts, so
    `recover!` runs once and the thunk is retried. What changes is that
    `:timeout-ms` is advisory there (see `hive-weave.safe`), so no attempt
-   ever answers `:weave/timeout` and the timeout branch is unreachable.
-   Logging is JVM-only: timbre is not a cljs dependency of this library."
+   ever answers `:weave/timeout` and the timeout branch is unreachable."
   (:require [hive-dsl.result :as r]
-            [hive-weave.safe :as safe]
-            #?@(:clj [[taoensso.timbre :as log]])))
+            [hive-weave.log :as log]
+            [hive-weave.safe :as safe]))
 
 (defn- non-timeout-error?
   "Default `:retry-on` predicate — every Result error EXCEPT
@@ -128,8 +127,8 @@
 
       :else
       (do
-        #?(:clj (log/warn "with-recovery: first attempt failed, recovering and retrying once"
-                          {:operation name :error (:error first-r)}))
+        (log/warn "with-recovery: first attempt failed, recovering and retrying once"
+                  {:operation name :error (:error first-r)})
         (when recover! (recover!))
         (let [retry-r (safe/safe-future-call
                         {:timeout-ms timeout-ms :name (str name "/retry") :pool pool}

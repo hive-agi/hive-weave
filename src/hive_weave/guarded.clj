@@ -38,7 +38,7 @@
         :alert!     telemetry-emit})"
   (:require [hive-dsl.result :as r]
             [hive-weave.pool :as pool]
-            [taoensso.timbre :as log]
+            [hive-weave.log :as log]
             [hive-weave.safe :as safe])
   (:import [java.util.concurrent
             Executors
@@ -268,7 +268,7 @@
               (.interrupt (Thread/currentThread)))
             (let [elapsed (- (System/currentTimeMillis) started)
                   ex      (or (.getCause e) e)]
-              (log/warn ex "guarded-pool" name "failed:" (.getMessage ex))
+              (log/warn ex "guarded-pool" name "failed:" (.getMessage ^Throwable ex))
               (emit! {:event      :weave/task-failed
                       :name       name
                       :elapsed-ms elapsed

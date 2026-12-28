@@ -10,7 +10,7 @@
    2. Have timeouts (no indefinite hangs)
    3. Return fallback values on timeout (graceful degradation)"
   (:require [hive-dsl.result :as r]
-            [taoensso.timbre :as log]
+            [hive-weave.log :as log]
             [hive-weave.stack :as stack]
             [hive-weave.pool :as pool])
   (:import [java.util.concurrent Executors TimeUnit TimeoutException]

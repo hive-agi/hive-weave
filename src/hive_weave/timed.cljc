@@ -12,7 +12,7 @@
    timed `deref`, cancelling on timeout. Node is single-threaded, so synchronous
    work can not be interrupted — the :cljs branches run f to completion and treat
    the timeout as advisory (no `future-cancel`, no passthrough/fallback path)."
-  (:require [taoensso.timbre :as log]))
+  (:require [hive-weave.log :as log]))
 
 ;; =============================================================================
 ;; Core: wrap any function with a timeout
