@@ -19,6 +19,7 @@ Releases are tagged `v<version>`; this file starts after 0.4.12.
   (require '[hive-weave.log.timbre :as weave-timbre])
   (weave-timbre/install!)
   ```
+- On the JVM hive-weave needs Java 9 or newer, for `System.Logger`.
 
 ### Added
 
