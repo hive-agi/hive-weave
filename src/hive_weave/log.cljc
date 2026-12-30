@@ -26,10 +26,14 @@
    A sink runs on the thread that logs, which is often one that handles a
    timeout or a rejection: a sink that does slow work hands it to a thread of
    its own. What a sink throws never reaches the caller; that entry goes to the
-   platform's log instead, and so does a line logged from inside a sink."
+   platform's log instead, and so does a line logged from inside a sink.
+
+   When an argument cannot be evaluated or printed, one fixed line with the
+   level and namespace of the call goes out instead."
   (:require [clojure.string :as str])
   #?@(:bb   []
-      :clj  [(:import [java.lang System$Logger System$Logger$Level])]
+      :clj  [(:import [java.io PrintWriter StringWriter]
+                      [java.lang System$Logger System$Logger$Level])]
       :cljs [(:require-macros [hive-weave.log])]))
 
 ;; Copyright (C) 2026 Pedro Gomes Branquinho (BuddhiLW) <pedrogbranquinho@gmail.com>
@@ -44,19 +48,38 @@
   (instance? #?(:clj Throwable :cljs js/Error) x))
 
 (defn- ->entry
-  [level ns-str line args]
+  "The entry for `args`, logged by `call`, a map of :level, :ns and :line."
+  [call args]
   (let [thrown (when (throwable? (first args)) (first args))]
-    {:level     level
-     :ns        ns-str
-     :line      line
-     :args      (if thrown (subvec args 1) args)
-     :throwable thrown}))
+    (assoc call
+           :args      (if thrown (subvec args 1) args)
+           :throwable thrown)))
 
 (defn message
   "The :args of `entry` as one string, separated by spaces: strings as they
    are, everything else printed readably."
   [entry]
   (str/join " " (map #(if (string? %) % (pr-str %)) (:args entry))))
+
+(defn- unreadable-entry
+  "What goes out instead of a line that cannot be evaluated or printed."
+  [call]
+  (->entry call ["a log line could not be evaluated or printed"]))
+
+(defn- print-throwable
+  "Print `t` to nowhere: throws when it cannot be printed."
+  [t]
+  #?(:bb   (str t)
+     :clj  (.printStackTrace ^Throwable t (PrintWriter. (StringWriter.)))
+     :cljs (str t)))
+
+(defn- printable? [{:keys [throwable] :as entry}]
+  (try
+    (message entry)
+    (some-> throwable print-throwable)
+    true
+    (catch #?(:clj Throwable :cljs :default) _
+      false)))
 
 ;; =============================================================================
 ;; The platform's log
@@ -80,10 +103,13 @@
              (println (str (str/upper-case (name level)) " [" ns-str "] "
                            (message entry)
                            (when throwable (str " | " throwable)))))
-     :clj  (.log (system-logger ns-str)
-                 ^System$Logger$Level (system-levels level)
-                 ^String (message entry)
-                 ^Throwable throwable)
+     :clj  (do
+             ;; java.util.logging drops a record whose exception cannot be printed
+             (some-> throwable print-throwable)
+             (.log (system-logger ns-str)
+                   ^System$Logger$Level (system-levels level)
+                   ^String (message entry)
+                   ^Throwable throwable))
      :cljs (let [write (case level
                          :debug js/console.debug
                          :info  js/console.info
@@ -125,31 +151,50 @@
                       (when sink
                         (merge {:enabled? (constantly true)} sink)))))
 
+(defn- keep-interrupt!
+  "Set the thread's interrupt flag again when `t` is what consumed it: the
+   caller's interrupt is not the log's to consume."
+  [t]
+  #?(:clj  (when (instance? InterruptedException t)
+             (.interrupt (Thread/currentThread)))
+     :cljs t))
+
 (defn- offer!
-  "Give `sink` the delayed `entry` when the level is on. Answers false when any
-   part of that threw, true otherwise."
-  [{:keys [enabled? write!]} level ns-str entry]
+  "Give `sink` the delayed `entry` when the level of `call` is on. Answers false
+   when any part of that threw, true otherwise."
+  [{:keys [enabled? write!]} call entry]
   (try
-    (when (enabled? level ns-str)
+    (when (enabled? (:level call) (:ns call))
       (write! @entry))
     true
     (catch #?(:clj Throwable :cljs :default) t
-      ;; the caller's interrupt is not the sink's to consume
-      #?(:clj  (when (instance? InterruptedException t)
-                 (.interrupt (Thread/currentThread)))
-         :cljs t)
+      (keep-interrupt! t)
       false)))
+
+(defn- offer-line!
+  "`offer!`, and when that fails on an entry that cannot be printed, once more
+   with the fixed line in its place."
+  [sink call entry]
+  (or (offer! sink call entry)
+      (and (realized? entry)
+           (not (printable? @entry))
+           (offer! sink call (delay (unreadable-entry call))))))
 
 (defn ^:no-doc log!
   "What the level macros expand to. `args-fn` answers the vector of logged
    values and runs at most once. Never throws; returns nil."
   [level ns-str line args-fn]
   (let [sink  (or (when-not *in-sink* @active-sink) platform-sink)
-        entry (delay (->entry level ns-str line (args-fn)))]
+        call  {:level level :ns ns-str :line line}
+        entry (delay (try
+                       (->entry call (args-fn))
+                       (catch #?(:clj Throwable :cljs :default) t
+                         (keep-interrupt! t)
+                         (unreadable-entry call))))]
     (binding [*in-sink* true]
-      (or (offer! sink level ns-str entry)
+      (or (offer-line! sink call entry)
           (identical? sink platform-sink)
-          (offer! platform-sink level ns-str entry)))
+          (offer-line! platform-sink call entry)))
     nil))
 
 ;; =============================================================================

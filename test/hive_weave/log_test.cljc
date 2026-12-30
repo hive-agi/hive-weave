@@ -93,6 +93,16 @@
         (is (= :ok (retry/with-recovery {:timeout-ms 1000 :name "r"}
                      #(if (= 1 (swap! calls inc)) (throw (ex-info "x" {})) :ok))))))))
 
+(deftest a-line-that-cannot-be-evaluated-still-reaches-the-sink
+  (let [entries (collect!)
+        built   (atom 0)]
+    (log/debug "a" (do (swap! built inc) (throw (ex-info "no value" {}))))
+    (is (= 1 @built) "a failing argument is evaluated once")
+    (is (= [[:debug "hive-weave.log-test" nil]]
+           (mapv (juxt :level :ns :throwable) @entries)))
+    (is (= ["a log line could not be evaluated or printed"]
+           (mapv log/message @entries)))))
+
 (deftest a-sink-that-logs-does-not-call-itself
   (let [entries (atom 0)]
     (log/set-sink! {:write! (fn [_] (swap! entries inc) (log/warn "from the sink"))})
@@ -106,6 +116,14 @@
       #(if (= 1 (swap! calls inc)) (throw (ex-info "x" {})) :ok))
     (is (= [[:warn "hive-weave.retry"]] (mapv (juxt :level :ns) @entries)))
     (is (= {:operation "r" :error :weave/exception} (last (:args (first @entries)))))))
+
+#?(:clj
+   (defn- close-and-join!
+     "Close serializer `s` and wait for its worker, whose last line would
+      otherwise reach the sink of the next test."
+     [s]
+     (serializer/close! s)
+     (.join ^Thread (:worker s) 5000)))
 
 ;; =============================================================================
 ;; JVM: the namespaces that log
@@ -170,7 +188,7 @@
        (try
          (is (= :task/failed (:adt/variant (serializer/submit-and-wait! s #(throw (ex-info "x" {}))))))
          (is (= 2 (:value (serializer/submit-and-wait! s (constantly 2)))) "the worker lives on")
-         (finally (serializer/close! s))))))
+         (finally (close-and-join! s))))))
 
 #?(:clj
    (defn- stopped-when-logged?
@@ -256,3 +274,38 @@
        (testing "and an entry the host's sink failed on arrives there"
          (log/set-sink! {:write! (fn [_] (throw (ex-info "sink down" {})))})
          (is (= 2 (count (jul-records "hive-weave.log-test" log))))))))
+
+#?(:clj
+   (deftest a-line-that-cannot-be-printed-still-goes-out
+     (let [bad   (reify Object (toString [_] (throw (ex-info "no text" {}))))
+           fixed "a log line could not be evaluated or printed"
+           ;; [level message thrown] of each line `f` logs to the platform
+           lines (fn [ns-str f]
+                   (mapv (fn [^java.util.logging.LogRecord r]
+                           [(str (.getLevel r)) (.getMessage r) (.getThrown r)])
+                         (jul-records ns-str f)))]
+       (testing "the platform's log"
+         (is (= [["WARNING" fixed nil]]
+                (lines "hive-weave.log-test" #(log/warn "a" bad))))
+         (is (= [["SEVERE" fixed nil]]
+                (lines "hive-weave.log-test"
+                       #(log/error (RuntimeException. "y" (ex-info "x" {:k bad})) "a")))
+             "an exception whose cause cannot be printed"))
+       (testing "a sink that prints gets the fixed line itself, at any level"
+         (let [printed (atom [])]
+           (log/set-sink! {:write! #(swap! printed conj [(:level %) (:ns %) (log/message %)])})
+           (is (= [] (lines "hive-weave.log-test" #(log/debug "a" bad))))
+           (is (= [[:debug "hive-weave.log-test" fixed]] @printed))))
+       (testing "a sink that always fails: the platform's log gets it"
+         (log/set-sink! {:write! (fn [_] (throw (ex-info "sink down" {})))})
+         (is (= [["WARNING" fixed nil]]
+                (lines "hive-weave.log-test" #(log/warn "a" bad)))))
+       (testing "a serializer task that fails with such a value"
+         (log/set-sink! nil)
+         (let [s (serializer/serializer {:name "log-test"})]
+           (try
+             (is (= [["WARNING" fixed nil]]
+                    (lines "hive-weave.serializer"
+                           #(serializer/submit-and-wait!
+                             s (fn [] (throw (ex-info "x" {:k bad})))))))
+             (finally (close-and-join! s))))))))
