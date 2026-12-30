@@ -23,6 +23,8 @@
    :extra-deps
    {io.github.hive-agi/hive-test {:mvn/version "0.6.3"}
     lambdaisland/kaocha {:mvn/version "1.91.1392"}
+    ;; runs only the test namespaces a change can reach (see tests.edn)
+    io.github.hive-agi/murmuration {:mvn/version "0.1.1"}
     io.github.hive-agi/hive-schemas {:mvn/version "0.2.6"}
     ;; only for the optional adapter hive-weave.log.timbre: never in :deps
     com.taoensso/timbre {:mvn/version "6.8.0"}
