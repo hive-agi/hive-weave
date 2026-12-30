@@ -60,20 +60,34 @@ jobs:
 
       # The release number comes from the tags, not from a commit back to main.
       # VERSION in the tree is a FLOOR (raise it in a staging PR to open a new
-      # minor line); this run releases patch+1 of max(VERSION, newest v* tag).
+      # minor line). Above the newest v* tag it is released as it stands;
+      # otherwise this run releases patch+1 of the newest tag. A dispatch with
+      # minor or major always bumps max(VERSION, newest tag) at that level.
       - name: Resolve release base from tags
+        id: base
+        env:
+          LEVEL: ${{ github.event.inputs.level || 'patch' }}
         run: |
           set -euo pipefail
           FLOOR=$(tr -d '[:space:]' < VERSION)
           LAST=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -n1 | sed 's/^v//')
           BASE=$(printf '%s\n%s\n' "$FLOOR" "${LAST:-$FLOOR}" | sort -V | tail -n1)
-          echo "VERSION floor $FLOOR, newest tag ${LAST:-none}: base $BASE"
+          BUMP=$LEVEL
+          if [ "$LEVEL" = patch ] && [ "$BASE" != "$LAST" ]; then BUMP=none; fi
+          echo "VERSION floor $FLOOR, newest tag ${LAST:-none}: base $BASE, bump $BUMP"
           printf '%s\n' "$BASE" > VERSION
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
 
-      # A push always mints a patch. Only a hand-dispatched run may ask for
-      # more, which is why the default here is patch rather than the input.
+      # Before the tag: a build tool that does not resolve must fail here, not
+      # in Deploy, where it would leave a tag without a jar.
+      - name: Resolve build tool
+        run: clojure -P -T:build
+
+      # Skipped when VERSION itself is the release. Only a hand-dispatched run
+      # may ask for more than a patch.
       - name: Bump version
-        run: clojure -T:build bump :level :${{ github.event.inputs.level || 'patch' }}
+        if: steps.base.outputs.bump != 'none'
+        run: clojure -T:build bump :level :${{ steps.base.outputs.bump }}
 
       - name: Tag
         run: |

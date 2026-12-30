@@ -1,0 +1,53 @@
+(ns hive-weave.log.timbre-test
+  "The optional adapter: hive-weave's lines through a timbre config."
+  (:require [clojure.test :refer [deftest is testing]]
+            [hive-weave.log :as log]
+            [hive-weave.log.timbre :as weave-timbre]
+            [hive-weave.pool :as pool]
+            [taoensso.timbre :as timbre]))
+
+(defn- timbre-data
+  "The data maps timbre hands its appender while `f` runs with the adapter
+   installed and `config` merged in."
+  [config f]
+  (let [seen   (atom [])
+        before (weave-timbre/install!)]
+    (try
+      (timbre/with-merged-config
+        (merge {:appenders {:println {:enabled? false}
+                            :seen    {:enabled? true
+                                      :fn #(swap! seen conj (assoc % :msg (force (:msg_ %))))}}}
+               config)
+        (f))
+      @seen
+      (finally (log/set-sink! before)))))
+
+(deftest lines-arrive-in-timbre-as-they-did-before
+  (let [ex (ex-info "boom" {})]
+    (is (= [[:warn "hive-weave.log.timbre-test" ex "pool db {:k 1}"]
+            [:error "hive-weave.log.timbre-test" nil "worse nil"]]
+           (mapv (juxt :level :?ns-str :?err :msg)
+                 (timbre-data {:min-level :debug}
+                              #(do (log/warn ex "pool" "db" {:k 1})
+                                   (log/error "worse" nil))))))))
+
+(deftest the-timbre-config-decides-the-level
+  (let [built (atom 0)
+        line  #(log/debug "x" (swap! built inc))]
+    (is (empty? (timbre-data {:min-level :info} line)))
+    (is (= 0 @built))
+    (is (= 1 (count (timbre-data {:min-level :debug} line))))
+    (testing "per namespace too"
+      (is (empty? (timbre-data {:min-level [["hive-weave.*" :error] ["*" :debug]]} line))))))
+
+(deftest a-failed-pool-task-reaches-timbre
+  (let [p (pool/make-pool {:name "timbre-test" :size 1})]
+    (try
+      (let [[line :as lines]
+            (timbre-data {:min-level :debug}
+                         #(pool/await! p (fn [] (throw (ex-info "boom" {})))
+                                       {:timeout-ms 1000 :name "t"}))]
+        (is (= 1 (count lines)))
+        (is (= [:warn "hive-weave.pool"] ((juxt :level :?ns-str) line)))
+        (is (= "boom" (ex-message (ex-cause (:?err line))))))
+      (finally (pool/shutdown! p)))))

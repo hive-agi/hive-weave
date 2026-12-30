@@ -38,7 +38,7 @@
         :alert!     telemetry-emit})"
   (:require [hive-dsl.result :as r]
             [hive-weave.pool :as pool]
-            [taoensso.timbre :as log]
+            [hive-weave.log :as log]
             [hive-weave.safe :as safe])
   (:import [java.util.concurrent
             Executors
@@ -79,9 +79,9 @@
       (try
         (.get ^Future fut (long cleanup-timeout-ms) TimeUnit/MILLISECONDS)
         (catch TimeoutException _
+          (.cancel ^Future fut true)
           (log/warn "guarded" name "cleanup timed out after"
                     cleanup-timeout-ms "ms — abandoning")
-          (.cancel ^Future fut true)
           :timeout)
         (catch Exception e
           (log/warn e "guarded" name "cleanup failed:" (.getMessage e))
@@ -200,6 +200,13 @@
 ;; Guarded await! — pool-aware variant
 ;; =============================================================================
 
+(defn- abandon!
+  "Stop a task nobody waits for: flip its cancel token, interrupt its Future.
+   Runs before anything is logged, so a slow sink cannot keep the task running."
+  [^Future fut cancel!]
+  (cancel!)
+  (.cancel fut true))
+
 (defn guarded-await!
   "Pool-bound counterpart to `guarded-future-call`. Submits `f` to
    `exec` (any ExecutorService, e.g. one from `hive-weave.pool/make-pool`)
@@ -244,8 +251,7 @@
             (vreset! done? true)
             (r/ok v))
           (catch TimeoutException _
-            (cancel!)
-            (.cancel ^Future fut true)
+            (abandon! fut cancel!)
             (let [elapsed        (- (System/currentTimeMillis) started)
                   cleanup-result (run-cleanup! name on-cancel cleanup-timeout-ms)
                   stats          (pool/pool-stats exec)]
@@ -264,11 +270,12 @@
                                      :cleanup-result cleanup-result
                                      :pool-stats     stats})))
           (catch Exception e
+            (abandon! fut cancel!)
             (when (instance? InterruptedException e)
               (.interrupt (Thread/currentThread)))
             (let [elapsed (- (System/currentTimeMillis) started)
                   ex      (or (.getCause e) e)]
-              (log/warn ex "guarded-pool" name "failed:" (.getMessage ex))
+              (log/warn ex "guarded-pool" name "failed:" (.getMessage ^Throwable ex))
               (emit! {:event      :weave/task-failed
                       :name       name
                       :elapsed-ms elapsed
