@@ -25,7 +25,9 @@ Releases are tagged `v<version>`; this file starts after 0.4.12.
 
 - `hive-weave.log`: `set-sink!` sends the log lines of hive-weave anywhere. A
   sink receives the level, namespace, line, arguments and exception. A sink that
-  throws does not affect the work that logged.
+  throws does not affect the work that logged. When an argument cannot be
+  evaluated or printed, a fixed line with the level and namespace goes out
+  instead.
 - `hive-weave.log.timbre`: the optional sink for timbre. No other namespace
   loads it.
 
