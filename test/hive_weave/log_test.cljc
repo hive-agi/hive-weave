@@ -309,3 +309,78 @@
                            #(serializer/submit-and-wait!
                              s (fn [] (throw (ex-info "x" {:k bad})))))))
              (finally (close-and-join! s))))))))
+
+#?(:clj
+   (defn- platform-lines
+     "[level message thrown] of each line `f` logs to the platform's log under
+      logger `ns-str`."
+     [ns-str f]
+     (mapv (fn [^java.util.logging.LogRecord r]
+             [(str (.getLevel r)) (.getMessage r) (.getThrown r)])
+           (jul-records ns-str f))))
+
+#?(:clj
+   (deftest a-lazy-seq-that-throws-gives-the-fixed-line
+     (let [rows  #(map (fn [_] (throw (ex-info "row" {}))) [1])
+           fixed "a log line could not be evaluated or printed"
+           here  #(platform-lines "hive-weave.log-test" %)]
+       (testing "the platform's log"
+         (is (= [["WARNING" fixed nil]] (here #(log/warn "a" (rows)))))
+         (is (= [["WARNING" fixed nil]] (here #(log/warn (ex-info "x" {:k (rows)}) "a")))))
+       (testing "a sink that prints"
+         (let [printed (atom [])]
+           (log/set-sink! {:write! #(swap! printed conj [(:level %) (log/message %)])})
+           (is (= [] (here #(log/debug "a" (rows)))))
+           (is (= [[:debug fixed]] @printed))))
+       (testing "a sink that prints and then fails"
+         (log/set-sink! {:write! #(throw (ex-info (log/message %) {}))})
+         (is (= [["WARNING" fixed nil]] (here #(log/warn "a" (rows))))))
+       (testing "a serializer task that fails with one"
+         (log/set-sink! nil)
+         (let [s (serializer/serializer {:name "log-test"})]
+           (try
+             (is (= [["WARNING" fixed nil]]
+                    (platform-lines "hive-weave.serializer"
+                                    #(serializer/submit-and-wait!
+                                      s (fn [] (throw (ex-info "x" {:k (rows)})))))))
+             (finally (close-and-join! s))))))))
+
+#?(:clj
+   (deftest a-sink-that-fails-on-a-printable-line-gets-no-fixed-line
+     (let [prints  (atom 0)
+           value   (reify Object (toString [_] (swap! prints inc) "value"))
+           offered (atom [])]
+       (log/set-sink! {:write! #(do (swap! offered conj (:args %))
+                                    (throw (ex-info "sink down" {})))})
+       (is (= [["WARNING" "a 1" nil]]
+              (platform-lines "hive-weave.log-test" #(log/warn "a" 1))))
+       (is (= [["a" 1]] @offered) "offered once, as it was logged")
+       (testing "and nothing is printed only to find out why the sink failed"
+         (log/debug "a" value)
+         (is (= 0 @prints) "no destination prints this level")
+         (is (= 1 (count (platform-lines "hive-weave.log-test" #(log/warn "a" value)))))
+         (is (= 1 @prints))))))
+
+#?(:clj
+   (deftest an-interrupt-while-an-argument-is-evaluated-stays-with-the-thread
+     (let [entries (collect!)]
+       (log/warn "a" (throw (InterruptedException.)))
+       (is (true? (Thread/interrupted)) "the flag is set again, and cleared here")
+       (is (= 1 (count @entries))))))
+
+#?(:clj
+   (deftest an-interrupt-while-a-line-is-printed-stays-with-the-caller
+     (let [printing (CountDownLatch. 1)
+           flag     (promise)
+           blocks   (reify Object
+                      (toString [_] (.countDown printing) (Thread/sleep 10000) "late"))
+           caller   (Thread. ^Runnable
+                             (fn []
+                               (guarded/guarded-future-call
+                                {:timeout-ms 5000 :name "log-test"}
+                                #(throw (ex-info "x" {:k blocks})))
+                               (deliver flag (.isInterrupted (Thread/currentThread)))))]
+       (.start caller)
+       (.await printing)
+       (.interrupt caller)
+       (is (true? (deref flag 5000 :no-answer))))))

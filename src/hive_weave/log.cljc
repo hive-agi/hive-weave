@@ -35,7 +35,9 @@
    sink only put entries on its queue.
 
    When an argument cannot be evaluated or printed, one fixed line with the
-   level and namespace of the call goes out instead."
+   level and namespace of the call goes out instead. A sink of your own gets
+   that line when it renders the arguments with `message` and lets what
+   `message` throws pass; any other exception counts as a fault of the sink."
   (:require [clojure.string :as str])
   #?@(:bb   []
       :clj  [(:import [java.io PrintWriter StringWriter]
@@ -61,31 +63,50 @@
            :args      (if thrown (subvec args 1) args)
            :throwable thrown)))
 
+(defn- keep-interrupt!
+  "Set the thread's interrupt flag again when `t` is what consumed it: the
+   caller's interrupt is not the log's to consume."
+  [t]
+  #?(:clj  (when (instance? InterruptedException t)
+             (.interrupt (Thread/currentThread)))
+     :cljs t))
+
+(defn ^:no-doc unprintable
+  "The exception that says: `t` was thrown while a logged value was printed.
+   A sink that throws it, or anything it caused, gets the fixed line."
+  [t]
+  (keep-interrupt! t)
+  (ex-info "a logged value cannot be printed" {::unprintable? true} t))
+
+(defn- unprintable? [t]
+  (boolean (some #(::unprintable? (ex-data %))
+                 ;; bounded: a chain of causes may be a circle
+                 (take 32 (take-while some? (iterate ex-cause t))))))
+
 (defn message
   "The :args of `entry` as one string, separated by spaces: strings as they
-   are, everything else printed readably."
+   are, everything else printed readably. Throws when one cannot be printed; a
+   sink lets that pass, and gets a fixed line instead."
   [entry]
-  (str/join " " (map #(if (string? %) % (pr-str %)) (:args entry))))
+  (try
+    (str/join " " (map #(if (string? %) % (pr-str %)) (:args entry)))
+    (catch #?(:clj Throwable :cljs :default) t
+      (throw (unprintable t)))))
 
 (defn- unreadable-entry
   "What goes out instead of a line that cannot be evaluated or printed."
   [call]
   (->entry call ["a log line could not be evaluated or printed"]))
 
-(defn- print-throwable
-  "Print `t` to nowhere: throws when it cannot be printed."
-  [t]
-  #?(:bb   (str t)
-     :clj  (.printStackTrace ^Throwable t (PrintWriter. (StringWriter.)))
-     :cljs (str t)))
-
-(defn- printable? [{:keys [throwable] :as entry}]
-  (try
-    (message entry)
-    (some-> throwable print-throwable)
-    true
-    (catch #?(:clj Throwable :cljs :default) _
-      false)))
+#?(:clj
+   (defn- print-throwable
+     "Print `t` to nowhere: throws when it cannot be printed."
+     [t]
+     (try
+       #?(:bb  (str t)
+          :clj (.printStackTrace ^Throwable t (PrintWriter. (StringWriter.))))
+       (catch Throwable e
+         (throw (unprintable e))))))
 
 ;; =============================================================================
 ;; The platform's log
@@ -108,7 +129,7 @@
   #?(:bb   (binding [*out* *err*]
              (println (str (str/upper-case (name level)) " [" ns-str "] "
                            (message entry)
-                           (when throwable (str " | " throwable)))))
+                           (when throwable (str " | " (print-throwable throwable))))))
      :clj  (do
              ;; java.util.logging drops a record whose exception cannot be printed
              (some-> throwable print-throwable)
@@ -157,34 +178,33 @@
                       (when sink
                         (merge {:enabled? (constantly true)} sink)))))
 
-(defn- keep-interrupt!
-  "Set the thread's interrupt flag again when `t` is what consumed it: the
-   caller's interrupt is not the log's to consume."
-  [t]
-  #?(:clj  (when (instance? InterruptedException t)
-             (.interrupt (Thread/currentThread)))
-     :cljs t))
-
 (defn- offer!
-  "Give `sink` the delayed `entry` when the level of `call` is on. Answers false
-   when any part of that threw, true otherwise."
+  "Give `sink` the delayed `entry` when the level of `call` is on. Answers
+   :done, :unprintable when a logged value could not be printed, or :failed
+   when anything else threw."
   [{:keys [enabled? write!]} call entry]
   (try
     (when (enabled? (:level call) (:ns call))
       (write! @entry))
-    true
+    :done
     (catch #?(:clj Throwable :cljs :default) t
       (keep-interrupt! t)
-      false)))
+      (if (unprintable? t) :unprintable :failed))))
 
 (defn- offer-line!
-  "`offer!`, and when that fails on an entry that cannot be printed, once more
-   with the fixed line in its place."
+  "`offer!`, and once more with the fixed line when `entry` cannot be printed.
+   Answers nil when `sink` is done, else the delayed entry for the next one."
   [sink call entry]
-  (or (offer! sink call entry)
-      (and (realized? entry)
-           (not (printable? @entry))
-           (offer! sink call (delay (unreadable-entry call))))))
+  (case (offer! sink call entry)
+    :done        nil
+    :failed      entry
+    :unprintable (let [fixed (delay (unreadable-entry call))]
+                   (case (offer! sink call fixed)
+                     :done        nil
+                     :failed      fixed
+                     ;; it cannot print the fixed line either: the fault is the
+                     ;; sink's own, not that of a logged value
+                     :unprintable entry))))
 
 (defn ^:no-doc log!
   "What the level macros expand to. `args-fn` answers the vector of logged

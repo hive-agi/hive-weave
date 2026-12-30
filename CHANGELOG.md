@@ -2,6 +2,19 @@
 
 Releases are tagged `v<version>`; this file starts after 0.4.12.
 
+## [0.5.1]
+
+### Fixed
+
+- An interrupt that arrives while an argument of a log line is being printed
+  stays with the thread that logs. 0.5.0 could swallow it, for example the
+  interrupt of a caller of `guarded-future-call`.
+- A lazy sequence that throws while it is printed gives the fixed line, like any
+  other argument that cannot be printed. Before, the line was lost.
+- When a sink fails, the arguments are no longer printed a second time only to
+  find out why. A sink of your own gets the fixed line when it renders the
+  arguments with `hive-weave.log/message` and lets what that throws pass.
+
 ## [0.5.0]
 
 ### Breaking

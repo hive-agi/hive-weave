@@ -14,10 +14,13 @@
         before (weave-timbre/install!)]
     (try
       (timbre/with-merged-config
-        (merge {:appenders {:println {:enabled? false}
-                            :seen    {:enabled? true
-                                      :fn #(swap! seen conj (assoc % :msg (force (:msg_ %))))}}}
-               config)
+        (merge-with merge
+                    ;; a config's own appenders run before :seen
+                    {:appenders (:appenders config)}
+                    (dissoc config :appenders)
+                    {:appenders {:println {:enabled? false}
+                                 :seen    {:enabled? true
+                                           :fn #(swap! seen conj (assoc % :msg (force (:msg_ %))))}}})
         (f))
       @seen
       (finally (log/set-sink! before)))))
@@ -39,6 +42,37 @@
     (is (= 1 (count (timbre-data {:min-level :debug} line))))
     (testing "per namespace too"
       (is (empty? (timbre-data {:min-level [["hive-weave.*" :error] ["*" :debug]]} line))))))
+
+(deftest a-line-timbre-cannot-print-gives-the-fixed-line
+  (let [fixed [[:debug "a log line could not be evaluated or printed"]]
+        rows  #(map (fn [_] (throw (ex-info "row" {}))) [1])
+        lines (fn [config f]
+                (mapv (juxt :level :msg) (timbre-data (merge {:min-level :debug} config) f)))]
+    (is (= fixed (lines {} #(log/debug "a" (reify Object
+                                             (toString [_] (throw (ex-info "no text" {}))))))))
+    (is (= fixed (lines {} #(log/debug "a" (rows)))))
+    (testing "an exception that cannot be printed"
+      (is (= fixed (lines {:output-fn #(pr-str (ex-data (:?err %)))
+                           :appenders {:out {:enabled? true :fn #(force (:output_ %))}}}
+                          #(log/debug (ex-info "x" {:k (rows)}) "a")))))
+    (testing "an interrupt that ends the printing stays with the thread"
+      (doseq [config [{}
+                      ;; timbre wraps what is thrown here twice
+                      {:output-fn #(force (:msg_ %))
+                       :appenders {:out {:enabled? true :fn #(force (:output_ %))}}}]]
+        (is (= fixed (lines config
+                            #(log/debug "a" (reify Object
+                                              (toString [_] (throw (InterruptedException.))))))))
+        (is (true? (Thread/interrupted)))))))
+
+(deftest an-appender-that-fails-gets-no-fixed-line
+  (let [offered (atom [])]
+    (timbre-data {:min-level :debug
+                  :appenders {:out {:enabled? true
+                                    :fn #(do (swap! offered conj (force (:msg_ %)))
+                                             (throw (ex-info "appender down" {})))}}}
+                 #(log/debug "a" 1))
+    (is (= ["a 1"] @offered))))
 
 (deftest a-failed-pool-task-reaches-timbre
   (let [p (pool/make-pool {:name "timbre-test" :size 1})]

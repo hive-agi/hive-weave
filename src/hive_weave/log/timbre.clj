@@ -15,15 +15,38 @@
 ;;
 ;; SPDX-License-Identifier: LicenseRef-MITNC-1.1
 
+(defn- print-failure
+  "What was thrown while timbre printed a line, or nil when `t` comes from
+   elsewhere, an appender for example. Timbre wraps the first kind in an
+   exception whose data names the :output-fn and the :log-data, and does so
+   twice when an output function prints the message: the innermost counts."
+  [t]
+  (when-let [wrapper (->> (iterate ex-cause t)
+                          (take-while some?)
+                          ;; bounded: a chain of causes may be a circle
+                          (take 32)
+                          (filter #(let [data (ex-data %)]
+                                     (and (contains? data :output-fn)
+                                          (contains? data :log-data))))
+                          last)]
+    (or (ex-cause wrapper) wrapper)))
+
+(defn- write! [{:keys [level line args throwable] ns-str :ns}]
+  (try
+    (timbre/log! level :p args {:?ns-str ns-str
+                                :?file   nil
+                                :?line   line
+                                :?column nil
+                                :?err    throwable})
+    (catch Throwable t
+      (throw (if-let [cause (print-failure t)]
+               (log/unprintable cause)
+               t)))))
+
 (def sink
   "A sink for `hive-weave.log/set-sink!` that writes with timbre."
   {:enabled? (fn [level ns-str] (timbre/may-log? level ns-str))
-   :write!   (fn [{:keys [level line args throwable] ns-str :ns}]
-               (timbre/log! level :p args {:?ns-str ns-str
-                                           :?file   nil
-                                           :?line   line
-                                           :?column nil
-                                           :?err    throwable}))})
+   :write!   write!})
 
 (defn install!
   "Send the log lines of hive-weave to timbre. Returns the sink set before."
