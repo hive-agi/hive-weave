@@ -4,16 +4,27 @@ Releases are tagged `v<version>`; this file starts after 0.4.12.
 
 ## [0.5.1]
 
+### Changed
+
+- A sink of your own that prints the arguments itself, without
+  `hive-weave.log/message`, no longer gets the fixed line when printing fails.
+  That now counts as a failure of the sink: the entry goes to the platform's
+  log, where a `:debug` line is silent by default. `message` now throws an
+  `ex-info` whose cause is the original exception.
+
 ### Fixed
 
-- An interrupt that arrives while an argument of a log line is being printed
-  stays with the thread that logs. 0.5.0 could swallow it, for example the
-  interrupt of a caller of `guarded-future-call`.
+- An interrupt that is set before a log call, or that arrives while an argument
+  of the line is being printed, stays with the thread that logs, with timbre
+  too. Before, it could be swallowed, for example the interrupt of a caller of
+  `guarded-await!` or `guarded-future-call`. It is still lost when the code that
+  logs or prints wraps the `InterruptedException` in another exception, and when
+  it arrives while timbre prints the data of a logged exception or while encore
+  looks up the host name.
 - A lazy sequence that throws while it is printed gives the fixed line, like any
   other argument that cannot be printed. Before, the line was lost.
 - When a sink fails, the arguments are no longer printed a second time only to
-  find out why. A sink of your own gets the fixed line when it renders the
-  arguments with `hive-weave.log/message` and lets what that throws pass.
+  find out why.
 
 ## [0.5.0]
 

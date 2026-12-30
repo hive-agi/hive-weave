@@ -32,7 +32,10 @@
    inside the sink, because Clojure hands dynamic bindings on: whatever a worker
    started that way logs through hive-weave later goes to the platform's log. So
    start the worker before `set-sink!`, or as a plain `(Thread. f)`, and let the
-   sink only put entries on its queue.
+   sink only fill its queue. Render the entry with `message` before you queue
+   it: an argument that cannot be printed would throw in the worker instead. And
+   queue with `.offer`, not with `.put`: `.put` throws when the logging thread
+   is interrupted, and the line then goes to the platform's log.
 
    When an argument cannot be evaluated or printed, one fixed line with the
    level and namespace of the call goes out instead. A sink of your own gets
@@ -78,10 +81,16 @@
   (keep-interrupt! t)
   (ex-info "a logged value cannot be printed" {::unprintable? true} t))
 
-(defn- unprintable? [t]
-  (boolean (some #(::unprintable? (ex-data %))
-                 ;; bounded: a chain of causes may be a circle
-                 (take 32 (take-while some? (iterate ex-cause t))))))
+(defn- unprintable?
+  "Whether `t` or one of its causes comes from `unprintable`. False when `t`
+   cannot be asked: its getCause or getData may throw."
+  [t]
+  (try
+    (boolean (some #(::unprintable? (ex-data %))
+                   ;; bounded: a chain of causes may be a circle
+                   (take 32 (take-while some? (iterate ex-cause t)))))
+    (catch #?(:clj Throwable :cljs :default) _
+      false)))
 
 (defn message
   "The :args of `entry` as one string, separated by spaces: strings as they
@@ -181,15 +190,22 @@
 (defn- offer!
   "Give `sink` the delayed `entry` when the level of `call` is on. Answers
    :done, :unprintable when a logged value could not be printed, or :failed
-   when anything else threw."
+   when anything else threw. An interrupt flag that is set before stays set,
+   also when the sink consumes it without a word."
   [{:keys [enabled? write!]} call entry]
-  (try
-    (when (enabled? (:level call) (:ns call))
-      (write! @entry))
-    :done
-    (catch #?(:clj Throwable :cljs :default) t
-      (keep-interrupt! t)
-      (if (unprintable? t) :unprintable :failed))))
+  (let [interrupted? #?(:clj  (.isInterrupted (Thread/currentThread))
+                        :cljs false)]
+    (try
+      (when (enabled? (:level call) (:ns call))
+        (write! @entry))
+      :done
+      (catch #?(:clj Throwable :cljs :default) t
+        (keep-interrupt! t)
+        (if (unprintable? t) :unprintable :failed))
+      (finally
+        (when interrupted?
+          #?(:clj  (.interrupt (Thread/currentThread))
+             :cljs nil))))))
 
 (defn- offer-line!
   "`offer!`, and once more with the fixed line when `entry` cannot be printed.

@@ -4,7 +4,8 @@
             [hive-weave.log :as log]
             [hive-weave.log.timbre :as weave-timbre]
             [hive-weave.pool :as pool]
-            [taoensso.timbre :as timbre]))
+            [taoensso.timbre :as timbre]
+            [hive-weave.guarded :as guarded]))
 
 (defn- timbre-data
   "The data maps timbre hands its appender while `f` runs with the adapter
@@ -67,6 +68,33 @@
                                    ;; at once: a test reporter may consume the flag
                                    (reset! flag (Thread/interrupted))))))
           (is (true? @flag)))))))
+
+(def ^:private default-output
+  "Prints each line with timbre's own output function, which asks for the host
+   name; some versions of encore lose the thread's interrupt there."
+  {:min-level :debug
+   :appenders {:out {:enabled? true :fn #(force (:output_ %))}}})
+
+(deftest an-interrupt-survives-timbres-default-output
+  (let [run (fn [f]
+              (let [flag  (atom nil)
+                    lines (timbre-data default-output
+                                       ;; the flag at once: a test reporter may consume it
+                                       #(do (f) (reset! flag (Thread/interrupted))))]
+                [@flag (count lines)]))
+        interrupt! #(.interrupt (Thread/currentThread))]
+    (is (= [false 1] (run #(log/warn "a" 1))) "nobody interrupted")
+    (is (= [true 1] (run #(do (interrupt!) (log/warn "a" 1)))) "before the log call")
+    (is (= [true 1] (run #(log/warn "a" (reify Object
+                                          (toString [_] (throw (InterruptedException.)))))))
+        "while an argument is printed")
+    (testing "a caller interrupted while it waits in guarded-await!"
+      (let [p (pool/make-pool {:name "timbre-test" :size 1})]
+        (try
+          (is (= [true 1] (run #(do (interrupt!)
+                                    (guarded/guarded-await! p (fn [] (Thread/sleep 10000))
+                                                            {:timeout-ms 5000 :name "t"})))))
+          (finally (pool/shutdown! p)))))))
 
 (deftest an-appender-that-fails-gets-no-fixed-line
   (let [offered (atom [])]

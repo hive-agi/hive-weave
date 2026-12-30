@@ -7,7 +7,13 @@
    No other namespace of hive-weave loads this one, and hive-weave does not
    depend on timbre: the application that calls `install!` has
    com.taoensso/timbre among its own dependencies. Level, namespace filter,
-   appenders and output are those of the application's timbre config."
+   appenders and output are those of the application's timbre config.
+
+   The oldest timbre this was tested with is 6.6.1. With an older one, a line
+   that cannot be printed goes to the platform's log instead of to timbre.
+
+   An appender with `:async? true` prints on a thread of timbre's own, so there
+   a line that cannot be printed is lost without a trace."
   (:require [hive-weave.log :as log]
             [taoensso.timbre :as timbre]))
 
