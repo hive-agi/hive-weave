@@ -2,7 +2,7 @@
 
 Releases are tagged `v<version>`; this file starts after 0.4.12.
 
-## [Unreleased]
+## [0.5.0]
 
 ### Breaking
 
