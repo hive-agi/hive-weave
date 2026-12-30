@@ -99,7 +99,8 @@ Any other destination is a sink, a map of functions:
 The arguments of a line are evaluated only when `:enabled?` says yes. The sink
 runs on the thread that logs, so hand slow work to a thread of your own. If a
 sink throws, the work that logged goes on and the line goes to the default
-destination.
+destination. `message` throws when an argument cannot be printed; let that
+exception pass, and your sink gets a fixed line with the level and namespace.
 
 ## Why retry does not retry a timeout
 
