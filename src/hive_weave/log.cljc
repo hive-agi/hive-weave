@@ -218,9 +218,9 @@
                          (keep-interrupt! t)
                          (unreadable-entry call))))]
     (binding [*in-sink* true]
-      (or (offer-line! sink call entry)
-          (identical? sink platform-sink)
-          (offer-line! platform-sink call entry)))
+      (when-let [undelivered (offer-line! sink call entry)]
+        (when-not (identical? sink platform-sink)
+          (offer-line! platform-sink call undelivered))))
     nil))
 
 ;; =============================================================================

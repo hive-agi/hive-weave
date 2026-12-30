@@ -60,10 +60,13 @@
                       ;; timbre wraps what is thrown here twice
                       {:output-fn #(force (:msg_ %))
                        :appenders {:out {:enabled? true :fn #(force (:output_ %))}}}]]
-        (is (= fixed (lines config
-                            #(log/debug "a" (reify Object
-                                              (toString [_] (throw (InterruptedException.))))))))
-        (is (true? (Thread/interrupted)))))))
+        (let [flag (atom nil)]
+          (is (= fixed (lines config
+                              #(do (log/debug "a" (reify Object
+                                                    (toString [_] (throw (InterruptedException.)))))
+                                   ;; at once: a test reporter may consume the flag
+                                   (reset! flag (Thread/interrupted))))))
+          (is (true? @flag)))))))
 
 (deftest an-appender-that-fails-gets-no-fixed-line
   (let [offered (atom [])]
