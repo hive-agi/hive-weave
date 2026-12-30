@@ -111,6 +111,13 @@ jobs:
       # A green Deploy is not proof of a release. Runs after a failed Deploy
       # too, because the tag is out by then. A new version can take a moment to
       # be visible, so this asks for up to five minutes.
+      # When it fails, the advice in its last line counts, not the line of
+      # hive-build above it, which says to delete a half-published version.
+      # "Re-run this run" means "Re-run jobs" on the same run: a new run could
+      # tag another commit with the same number.
+      # It does not run when the run is cancelled. Cancelled between Tag and the
+      # end of Deploy, a tag may stay without a jar: look at Clojars, then do
+      # what the last line of this step says.
       - name: Verify that Clojars has the release
         if: ${{ !cancelled() && steps.tag.outcome == 'success' }}
         run: |
@@ -120,5 +127,5 @@ jobs:
             if clojure -T:build verify-published; then exit 0; fi
             if [ "$i" -lt 10 ]; then sleep 30; fi
           done
-          echo "::error::Tag v$VER is pushed, but Clojars does not show pom and jar of $VER. Look at https://repo.clojars.org/io/github/hive-agi/hive-weave/$VER/ first. If both files are there, the release is complete and nothing is to do. If neither is there, delete the tag (git push origin :refs/tags/v$VER) and run this workflow again; without that the next run releases a higher number. If only one is there, leave the tag and run this workflow again, which releases the next number."
+          echo "::error::Tag v$VER is pushed, but Clojars does not show pom and jar of $VER. Look at https://repo.clojars.org/io/github/hive-agi/hive-weave/$VER/ first. If both files are there, the release is complete and nothing is to do. If neither is there, delete the tag (git push origin :refs/tags/v$VER) and re-run this run (Re-run jobs, not a new run, which could tag another commit); without deleting the tag a higher number is released. If only one is there, leave the tag and re-run this run, which releases the next number. This advice counts, not the lines of hive-build above."
           exit 1
