@@ -270,9 +270,11 @@
   ;;   - eventually counter catches up to accepted (drain after close).
   (fn [{:keys [serializer counter accepted rejected]}]
     (Thread/sleep 600)              ; let worker drain
-    (s/close! serializer)
+    ;; Read before close!, which ends the worker: asked afterwards, the answer
+    ;; depends on which thread is faster.
     (let [{:keys [worker-alive?]} (s/stats serializer)
           submitted (+ @accepted @rejected)]
+      (s/close! serializer)
       (and worker-alive?
            (pos-int? submitted)
            (= @counter @accepted))))
