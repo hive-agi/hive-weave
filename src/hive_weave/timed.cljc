@@ -12,7 +12,7 @@
    timed `deref`, cancelling on timeout. Node is single-threaded, so synchronous
    work can not be interrupted — the :cljs branches run f to completion and treat
    the timeout as advisory (no `future-cancel`, no passthrough/fallback path)."
-  (:require [taoensso.timbre :as log]))
+  (:require [hive-weave.log :as log]))
 
 ;; =============================================================================
 ;; Core: wrap any function with a timeout
@@ -40,8 +40,8 @@
        (let [fut (future (f input))
              result (deref fut timeout-ms ::timed-out)]
          (if (= result ::timed-out)
-           (do (log/warn "wrap-timed" name "exceeded" timeout-ms "ms — passing through")
-               (future-cancel fut)
+           (do (future-cancel fut)
+               (log/warn "wrap-timed" name "exceeded" timeout-ms "ms — passing through")
                input)
            result))
        :cljs
@@ -101,8 +101,8 @@
        (let [fut (future (apply f args))
              result (deref fut timeout-ms ::timed-out)]
          (if (= result ::timed-out)
-           (do (log/warn "timed-handler" name "exceeded" timeout-ms "ms — returning fallback")
-               (future-cancel fut)
+           (do (future-cancel fut)
+               (log/warn "timed-handler" name "exceeded" timeout-ms "ms — returning fallback")
                fallback)
            result))
        :cljs

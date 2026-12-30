@@ -7,7 +7,7 @@
    is the signal; consumers decide what to do with it."
   (:require [hive-weave.heap.schema :as schema]
             [malli.core :as m]
-            [taoensso.timbre :as log])
+            [hive-weave.log :as log])
   (:import [java.util.concurrent Executors ScheduledExecutorService
                                  ThreadFactory TimeUnit]
            [java.util.concurrent.atomic AtomicLong]))

@@ -25,7 +25,7 @@
                 (fn [] (query-database ...))
                 {:timeout-ms 5000 :fallback ::db-timeout})
      ;; => result or ::db-timeout"
-  (:require [taoensso.timbre :as log]
+  (:require [hive-weave.log :as log]
             [hive-weave.stack :as stack])
   (:import [java.util.concurrent
             ThreadPoolExecutor

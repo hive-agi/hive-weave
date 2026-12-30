@@ -7,8 +7,6 @@
   ;; Result types, rescue/guard, lifecycle protocol
   io.github.hive-agi/hive-dsl {:mvn/version "0.8.4"}
 
-  ;; Logging
-  com.taoensso/timbre {:mvn/version "6.8.0"}
   metosin/malli {:mvn/version "0.20.4"}
   org.typedclojure/typed.clj.runtime {:mvn/version "1.4.2"}}
 
@@ -25,7 +23,11 @@
    :extra-deps
    {io.github.hive-agi/hive-test {:mvn/version "0.6.3"}
     lambdaisland/kaocha {:mvn/version "1.91.1392"}
+    ;; runs only the test namespaces a change can reach (see tests.edn)
+    io.github.hive-agi/murmuration {:mvn/version "0.1.1"}
     io.github.hive-agi/hive-schemas {:mvn/version "0.2.6"}
+    ;; only for the optional adapter hive-weave.log.timbre: never in :deps
+    com.taoensso/timbre {:mvn/version "6.8.0"}
     ;; the complexity ratchet reads src/ with rewrite-clj
     rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
    :main-opts ["-m" "kaocha.runner"]}

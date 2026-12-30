@@ -21,7 +21,7 @@
    no executor to submit to."
   (:require [hive-dsl.result :as r]
             [hive-weave.platform :as platform]
-            [taoensso.timbre :as log]
+            [hive-weave.log :as log]
             #?@(:clj [[hive-weave.pool :as pool]]))
   #?(:cljs (:require-macros [hive-weave.safe])))
 

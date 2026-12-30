@@ -1,0 +1,6 @@
+;; murmuration runs only the test namespaces a change can reach. It compares the
+;; working tree with the last green run on this machine; the first run runs
+;; everything. CI always runs everything, and so does MURMURATION=off.
+;; Keep its plugin last, so that it sees what the others changed.
+#kaocha/v1
+{:plugins [:murmuration.adapter.kaocha/plugin]}
