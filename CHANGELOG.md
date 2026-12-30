@@ -20,6 +20,11 @@ Releases are tagged `v<version>`; this file starts after 0.4.12.
   (weave-timbre/install!)
   ```
 - On the JVM hive-weave needs Java 9 or newer, for `System.Logger`.
+- Take this version with a restart of a running JVM, not with a reload. A
+  `(require ... :reload)` over an older version is refused because the alias
+  `log` still points to timbre, and a reload that gets past this defines the
+  protocols and records anew, so a resource broker created before it stops
+  working.
 
 ### Added
 
