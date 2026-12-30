@@ -71,6 +71,10 @@ logging library for it. By default the lines go to `System.Logger` on the JVM
 (each logger is named after the namespace that logs), to the console on
 ClojureScript and to stderr under babashka.
 
+The caller that the default JVM console line shows is hive-weave's own writer,
+`hive_weave.log$platform_write_BANG_`; the namespace that logged is the name of
+the logger, which the default format of `java.util.logging` does not print.
+
 To send them to [timbre](https://github.com/taoensso/timbre), add
 `com.taoensso/timbre` to your own dependencies and call once at startup:
 
