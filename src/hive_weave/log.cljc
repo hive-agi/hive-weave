@@ -28,6 +28,12 @@
    its own. What a sink throws never reaches the caller; that entry goes to the
    platform's log instead, and so does a line logged from inside a sink.
 
+   Work that a sink starts with `future`, `send` or a go block still counts as
+   inside the sink, because Clojure hands dynamic bindings on: whatever a worker
+   started that way logs through hive-weave later goes to the platform's log. So
+   start the worker before `set-sink!`, or as a plain `(Thread. f)`, and let the
+   sink only put entries on its queue.
+
    When an argument cannot be evaluated or printed, one fixed line with the
    level and namespace of the call goes out instead."
   (:require [clojure.string :as str])
