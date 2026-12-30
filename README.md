@@ -21,7 +21,7 @@ symptom shows up somewhere else entirely. Every primitive here terminates.
 
 ```clojure
 ;; deps.edn
-io.github.hive-agi/hive-weave {:mvn/version "0.3.3"}
+io.github.hive-agi/hive-weave {:mvn/version "0.5.0"}
 ```
 
 Results are [hive-dsl](https://github.com/hive-agi/hive-dsl) `Result` values —
