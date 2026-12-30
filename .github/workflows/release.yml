@@ -90,6 +90,7 @@ jobs:
         run: clojure -T:build bump :level :${{ steps.base.outputs.bump }}
 
       - name: Tag
+        id: tag
         run: |
           set -euo pipefail
           VER=$(tr -d '[:space:]' < VERSION)
@@ -106,3 +107,18 @@ jobs:
           CLOJARS_USERNAME: ${{ secrets.CLOJARS_USERNAME }}
           CLOJARS_PASSWORD: ${{ secrets.CLOJARS_DEPLOY_TOKEN }}
         run: clojure -T:build deploy
+
+      # A green Deploy is not proof of a release. Runs after a failed Deploy
+      # too, because the tag is out by then. A new version can take a moment to
+      # be visible, so this asks for up to five minutes.
+      - name: Verify that Clojars has the release
+        if: ${{ !cancelled() && steps.tag.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          VER=$(tr -d '[:space:]' < VERSION)
+          for i in $(seq 1 10); do
+            if clojure -T:build verify-published; then exit 0; fi
+            if [ "$i" -lt 10 ]; then sleep 30; fi
+          done
+          echo "::error::Tag v$VER is pushed, but Clojars does not show pom and jar of $VER. Look at https://repo.clojars.org/io/github/hive-agi/hive-weave/$VER/ first. If both files are there, the release is complete and nothing is to do. If neither is there, delete the tag (git push origin :refs/tags/v$VER) and run this workflow again; without that the next run releases a higher number. If only one is there, leave the tag and run this workflow again, which releases the next number."
+          exit 1
