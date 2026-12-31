@@ -5,7 +5,7 @@
   org.clojure/core.async {:mvn/version "1.9.865"}
 
   ;; Result types, rescue/guard, lifecycle protocol
-  io.github.hive-agi/hive-dsl {:mvn/version "0.8.4"}
+  io.github.hive-agi/hive-dsl {:mvn/version "0.8.6"}
 
   metosin/malli {:mvn/version "0.20.4"}
   org.typedclojure/typed.clj.runtime {:mvn/version "1.4.2"}}
@@ -14,18 +14,18 @@
  {:dev
   {:extra-paths ["test"]
    :extra-deps
-   {io.github.hive-agi/hive-dsl {:mvn/version "0.8.4"}
-    io.github.hive-agi/hive-test {:mvn/version "0.6.3"}
+   {io.github.hive-agi/hive-dsl {:mvn/version "0.8.6"}
+    io.github.hive-agi/hive-test {:mvn/version "0.6.4"}
     lambdaisland/kaocha {:mvn/version "1.91.1392"}}}
 
   :test
   {:extra-paths ["test"]
    :extra-deps
-   {io.github.hive-agi/hive-test {:mvn/version "0.6.3"}
+   {io.github.hive-agi/hive-test {:mvn/version "0.6.4"}
     lambdaisland/kaocha {:mvn/version "1.91.1392"}
     ;; runs only the test namespaces a change can reach (see tests.edn)
-    io.github.hive-agi/murmuration {:mvn/version "0.1.1"}
-    io.github.hive-agi/hive-schemas {:mvn/version "0.2.6"}
+    io.github.hive-agi/murmuration {:mvn/version "0.1.2"}
+    io.github.hive-agi/hive-schemas {:mvn/version "0.2.7"}
     ;; only for the optional adapter hive-weave.log.timbre: never in :deps
     com.taoensso/timbre {:mvn/version "6.8.0"}
     ;; the complexity ratchet reads src/ with rewrite-clj
@@ -36,7 +36,7 @@
   ;; lowers the baseline rows, `clojure -M:ratchet --init` writes every live
   ;; row (first run only)
   :ratchet
-  {:extra-deps {io.github.hive-agi/hive-test {:mvn/version "0.6.3"}
+  {:extra-deps {io.github.hive-agi/hive-test {:mvn/version "0.6.4"}
                 rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
    :main-opts ["-m" "hive-test.ratchet.complexity"
                "--baseline" "test/resources/hive_ratchet/complexity_baseline.edn"
